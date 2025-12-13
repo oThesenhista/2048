@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Duelo de Classes (PoC)</title>
+    <style>
+        body { font-family: 'Segoe UI', sans-serif; background-color: #1a1a1a; color: #eee; text-align: center; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 100vh; margin: 0; user-select: none; }
+        
+        /* TELA DE SELEÇÃO */
+        #selection-screen { max-width: 900px; width: 100%; }
+        .char-grid { display: flex; flex-wrap: wrap; justify-content: center; gap: 20px; margin-top: 20px; }
+        .char-card { background: #333; border: 2px solid #555; border-radius: 10px; padding: 20px; width: 160px; cursor: pointer; transition: transform 0.2s, border-color 0.2s; }
+        .char-card:hover { transform: translateY(-5px); border-color: #f1c40f; background: #3a3a3a; }
+        .char-icon { font-size: 40px; margin-bottom: 10px; }
+        .stat-line { font-size: 14px; color: #aaa; margin: 5px 0; }
+        .stat-val { font-weight: bold; color: white; }
+
+        /* ARENA DE BATALHA (Escondida inicialmente) */
+        #battle-screen { display: none; width: 100%; max-width: 700px; flex-direction: column; align-items: center; }
+        
+        .arena { display: flex; justify-content: space-between; width: 100%; margin-bottom: 30px; align-items: flex-end; }
+        .character { background: #2c3e50; padding: 15px; border-radius: 8px; width: 42%; position: relative; border: 2px solid #444; transition: border-color 0.2s; }
+        
+        .has-shield { border-color: #3498db; box-shadow: 0 0 15px rgba(52, 152, 219, 0.3); }
+
+        h2 { margin: 0; font-size: 1.1rem; }
+        .sub-name { font-size: 0.9rem; color: #f1c40f; margin-bottom: 10px; }
+        
+        /* Barras */
+        .bars { margin-bottom: 15px; }
+        .bar-bg { background: #000; height: 24px; border-radius: 4px; overflow: hidden; position: relative; border: 1px solid #555; }
+        .hp-bar { background: #e74c3c; height: 100%; width: 100%; transition: width 0.3s ease-out; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: bold; text-shadow: 1px 1px 2px black; }
+        
+        .shield-indicator { height: 20px; margin-top: 5px; color: #3498db; font-weight: bold; font-size: 14px; visibility: hidden; }
+        .shield-active { visibility: visible; }
+
+        /* Dados e Botões */
+        .dice-area { display: flex; justify-content: center; gap: 15px; }
+        .btn-action { width: 70px; height: 70px; border: none; border-radius: 8px; font-size: 16px; cursor: pointer; position: relative; overflow: hidden; color: white; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+        .btn-action span { font-size: 22px; font-weight: bold; }
+        
+        .btn-atk { background: #c0392b; box-shadow: 0 4px 0 #7c261e; }
+        .btn-def { background: #2980b9; box-shadow: 0 4px 0 #1c577e; }
+        .btn-action:active:not(:disabled) { transform: scale(0.95); box-shadow: none; transform: translateY(4px); }
+        .btn-action:disabled { filter: grayscale(1); cursor: default; }
+
+        .cd-overlay { position: absolute; bottom: 0; left: 0; width: 100%; height: 0%; background: rgba(0,0,0,0.6); transition: height linear; }
+        
+        /* Log */
+        #log-area { width: 90%; height: 150px; background: #111; border: 1px solid #444; overflow-y: auto; padding: 10px; font-family: monospace; font-size: 13px; text-align: left; border-radius: 4px; }
+        .l-atk { color: #ff6b6b; } /* Ataque */
+        .l-crit { color: #ff0000; font-weight: bold; text-transform: uppercase;} /* Critico */
+        .l-def { color: #54a0ff; } /* Defesa */
+        .l-break { color: #ff9ff3; font-weight: bold; } /* Quebra de escudo */
+        .l-sys { color: #feca57; } /* Sistema */
+
+        /* Animações */
+        .shake { animation: shake 0.4s; }
+        @keyframes shake { 0% { transform: translateX(0); } 25% { transform: translateX(-5px); } 50% { transform: translateX(5px); } 75% { transform: translateX(-5px); } 100% { transform: translateX(0); } }
+        
+        .flash-shield { animation: flashBlue 0.3s; }
+        @keyframes flashBlue { 0% { background-color: #2c3e50; } 50% { background-color: #34495e; } 100% { background-color: #2c3e50; } }
+    </style>
+</head>
+<body>
+
+    <div id="selection-screen">
+        <h1>ESCOLHA SEU LUTADOR</h1>
+        <p>Cada ponto de Resistência (R) vale 7 de HP.</p>
+        <div class="char-grid" id="char-list">
+            </div>
+    </div>
+
+    <div id="battle-screen">
+        <h1 style="font-size: 1.5rem; margin-bottom: 5px;">DUELO</h1>
+        
+        <div class="arena">
+            <div class="character" id="p-char">
+                <h2>VOCÊ</h2>
+                <div class="sub-name" id="p-name">Nome</div>
+                <div class="bars">
+                    <div class="bar-bg"><div id="p-hp-bar" class="hp-bar">--/--</div></div>
+                    <div id="p-shield-ind" class="shield-indicator">🛡️ DEFESA: <span id="p-shield-val">0</span></div>
+                </div>
+                <div class="dice-area">
+                    <button class="btn-action btn-atk" id="btn-p-atk" onclick="act('player', 'atk')">
+                        ⚔️ <span id="p-atk-roll">-</span>
+                        <div class="cd-overlay" id="cd-p-atk"></div>
+                    </button>
+                    <button class="btn-action btn-def" id="btn-p-def" onclick="act('player', 'def')">
+                        🛡️ <span id="p-def-roll">-</span>
+                        <div class="cd-overlay" id="cd-p-def"></div>
+                    </button>
+                </div>
+                <div style="font-size: 11px; margin-top:5px; opacity: 0.7;" id="p-stats-display">F:? R:? A:?</div>
+            </div>
+
+            <div class="character" id="b-char">
+                <h2>BOT</h2>
+                <div class="sub-name" id="b-name">Nome</div>
+                <div class="bars">
+                    <div class="bar-bg"><div id="b-hp-bar" class="hp-bar">--/--</div></div>
+                    <div id="b-shield-ind" class="shield-indicator">🛡️ DEFESA: <span id="b-shield-val">0</span></div>
+                </div>
+                <div class="dice-area" style="opacity: 0.8; pointer-events: none;">
+                    <div class="btn-action btn-atk">⚔️ <span id="b-atk-roll">-</span></div>
+                    <div class="btn-action btn-def">🛡️ <span id="b-def-roll">-</span></div>
+                </div>
+                <div style="font-size: 11px; margin-top:5px; opacity: 0.7;" id="b-stats-display">F:? R:? A:?</div>
+            </div>
+        </div>
+
+        <div id="log-area"></div>
+        <button onclick="location.reload()" style="margin-top: 10px; padding: 10px; background: #555; color: white; border: none; cursor: pointer; border-radius: 5px;">Reiniciar Jogo</button>
+    </div>
+
+    <script>
+        // --- Dados dos Personagens ---
+        const CHARACTERS = [
+            { id: 0, name: "Lambate", icon: "🦇", f: 2, r: 3, a: 2, desc: "Equilibrado" },
+            { id: 1, name: "Cactop", icon: "🌵", f: 3, r: 1, a: 3, desc: "Canhão de Vidro" },
+            { id: 2, name: "Slime", icon: "💧", f: 1, r: 3, a: 3, desc: "Tanque Puro" },
+            { id: 3, name: "Giacomino", icon: "🐱", f: 3, r: 3, a: 1, desc: "Lutador Forte" }
+        ];
+
+        const CONFIG = {
+            HP_MULTIPLIER: 7, // 1 Resistencia = 7 HP
+            CD_ATK: 2000,
+            CD_DEF: 2500
+        };
+
+        // --- Estado do Jogo ---
+        let state = {
+            active: false,
+            player: { stats: null, currentHp: 0, maxHp: 0, shield: 0 },
+            bot: { stats: null, currentHp: 0, maxHp: 0, shield: 0 }
+        };
+
+        // --- Inicialização da UI ---
+        function initSelection() {
+            const grid = document.getElementById('char-list');
+            CHARACTERS.forEach(char => {
+                const hp = char.r * CONFIG.HP_MULTIPLIER;
+                const card = document.createElement('div');
+                card.className = 'char-card';
+                card.innerHTML = `
+                    <div class="char-icon">${char.icon}</div>
+                    <strong>${char.name}</strong>
+                    <div style="font-size:12px; margin-bottom:5px;">${char.desc}</div>
+                    <div class="stat-line">Força: <span class="stat-val">${char.f}</span></div>
+                    <div class="stat-line">HP Total: <span class="stat-val">${hp}</span> (R:${char.r})</div>
+                    <div class="stat-line">Armadura: <span class="stat-val">${char.a}</span></div>
+                `;
+                card.onclick = () => startGame(char);
+                grid.appendChild(card);
+            });
+        }
+
+        function startGame(playerChar) {
+            // Escolha do Player
+            state.player.stats = playerChar;
+            state.player.maxHp = playerChar.r * CONFIG.HP_MULTIPLIER;
+            state.player.currentHp = state.player.maxHp;
+
+            // Escolha do Bot (Aleatório)
+            const botChar = CHARACTERS[Math.floor(Math.random() * CHARACTERS.length)];
+            state.bot.stats = botChar;
+            state.bot.maxHp = botChar.r * CONFIG.HP_MULTIPLIER;
+            state.bot.currentHp = state.bot.maxHp;
+
+            // Setup UI
+            document.getElementById('selection-screen').style.display = 'none';
+            document.getElementById('battle-screen').style.display = 'flex';
+            
+            setupBattleUI('p', state.player);
+            setupBattleUI('b', state.bot);
+
+            state.active = true;
+            log(`Batalha iniciada! ${playerChar.name} VS ${botChar.name}`, 'sys');
+            
+            // Inicia loop do bot
+            setTimeout(botLoop, 1500);
+        }
+
+        function setupBattleUI(prefix, entity) {
+            document.getElementById(`${prefix}-name`).innerHTML = `${entity.stats.icon} ${entity.stats.name}`;
+            document.getElementById(`${prefix}-stats-display`).innerText = `F:${entity.stats.f} | R:${entity.stats.r} | A:${entity.stats.a}`;
+            updateBar(prefix, entity);
+        }
+
+        // --- Core do Combate ---
+        function roll() { return Math.floor(Math.random() * 6) + 1; }
+
+        function log(msg, type) {
+            const box = document.getElementById('log-area');
+            const el = document.createElement('div');
+            el.innerHTML = `> ${msg}`;
+            el.className = 'l-' + type;
+            box.prepend(el);
+        }
+
+        function act(who, type) {
+            if (!state.active) return;
+
+            const actor = state[who];
+            const target = who === 'player' ? state.bot : state.player;
+            const prefix = who === 'player' ? 'p' : 'b';
+            const targetPrefix = who === 'player' ? 'b' : 'p';
+            const actorName = actor.stats.name;
+            const targetName = target.stats.name;
+
+            const diceVal = roll();
+
+            // Cooldown Visual (apenas se for player jogando)
+            if (who === 'player') {
+                triggerCooldown(`btn-${prefix}-${type}`, `cd-${prefix}-${type}`, type === 'atk' ? CONFIG.CD_ATK : CONFIG.CD_DEF);
+            }
+            
+            document.getElementById(`${prefix}-${type}-roll`).innerText = diceVal;
+
+            if (type === 'def') {
+                // DEFESA = Dado + Armadura
+                const armorBonus = actor.stats.a;
+                const totalDef = diceVal + armorBonus;
+                
+                actor.shield = totalDef;
+                
+                log(`${actorName} defende: Dado(${diceVal}) + A(${armorBonus}) = <b>${totalDef}</b> Escudo`, 'def');
+                
+                // Feedback visual
+                const charDiv = document.getElementById(`${prefix}-char`);
+                charDiv.classList.remove('flash-shield');
+                void charDiv.offsetWidth;
+                charDiv.classList.add('flash-shield');
+
+            } else if (type === 'atk') {
+                // ATAQUE
+                const str = actor.stats.f;
+                let damageCalc = 0;
+                let isCrit = false;
+
+                // Regra do 6: Força Dobra
+                if (diceVal === 6) {
+                    damageCalc = diceVal + (str * 2);
+                    isCrit = true;
+                } else {
+                    damageCalc = diceVal + str;
+                }
+
+                let finalDamage = damageCalc;
+                let blocked = 0;
+
+                // Calcular bloqueio
+                if (target.shield > 0) {
+                    blocked = Math.min(target.shield, finalDamage);
+                    finalDamage -= blocked;
+                    target.shield = 0; // Escudo quebra após impacto
+                    log(`${targetName} bloqueou ${blocked} de dano! (Escudo quebrou)`, 'break');
+                }
+
+                if (finalDamage > 0) {
+                    target.currentHp = Math.max(0, target.currentHp - finalDamage);
+                    
+                    const msg = isCrit 
+                        ? `CRÍTICO! Dado(6) + F(${str}x2) = <b>${damageCalc}</b> dano!`
+                        : `${actorName} ataca: Dado(${diceVal}) + F(${str}) = <b>${damageCalc}</b> dano!`;
+                    
+                    log(msg, isCrit ? 'crit' : 'atk');
+
+                    // Animação de dano
+                    const targetDiv = document.getElementById(`${targetPrefix}-char`);
+                    targetDiv.classList.remove('shake');
+                    void targetDiv.offsetWidth;
+                    targetDiv.classList.add('shake');
+                } else {
+                    log(`${actorName} atacou (${damageCalc}), mas ficou tudo no escudo!`, 'def');
+                }
+            }
+
+            updateUI();
+            checkWin();
+        }
+
+        // --- UI Updates ---
+        function updateUI() {
+            updateBar('p', state.player);
+            updateBar('b', state.bot);
+        }
+
+        function updateBar(prefix, entity) {
+            const hpPct = (entity.currentHp / entity.maxHp) * 100;
+            const bar = document.getElementById(`${prefix}-hp-bar`);
+            bar.style.width = `${hpPct}%`;
+            bar.innerText = `${entity.currentHp}/${entity.maxHp}`;
+            
+            // Cor crítica
+            bar.style.backgroundColor = (entity.currentHp / entity.maxHp) < 0.3 ? '#c0392b' : '#e74c3c';
+
+            // Escudo
+            const sInd = document.getElementById(`${prefix}-shield-ind`);
+            const sVal = document.getElementById(`${prefix}-shield-val`);
+            const cDiv = document.getElementById(`${prefix}-char`);
+
+            sVal.innerText = entity.shield;
+            if (entity.shield > 0) {
+                sInd.classList.add('shield-active');
+                cDiv.classList.add('has-shield');
+            } else {
+                sInd.classList.remove('shield-active');
+                cDiv.classList.remove('has-shield');
+            }
+        }
+
+        function triggerCooldown(btnId, cdId, time) {
+            const btn = document.getElementById(btnId);
+            const ov = document.getElementById(cdId);
+            btn.disabled = true;
+            ov.style.transition = 'none';
+            ov.style.height = '100%';
+            setTimeout(() => {
+                ov.style.transition = `height ${time}ms linear`;
+                ov.style.height = '0%';
+            }, 50);
+            setTimeout(() => btn.disabled = false, time);
+        }
+
+        function checkWin() {
+            if (state.player.currentHp <= 0) endGame(false);
+            else if (state.bot.currentHp <= 0) endGame(true);
+        }
+
+        function endGame(playerWon) {
+            state.active = false;
+            const msg = playerWon ? "VITÓRIA! Oponente eliminado." : "DERROTA! Você caiu.";
+            log(`--- ${msg} ---`, 'sys');
+            setTimeout(() => alert(msg), 200);
+        }
+
+        // --- IA do Bot ---
+        function botLoop() {
+            if (!state.active) return;
+
+            // IA Levemente melhorada
+            // Se o escudo for baixo (< 3) e bot tiver pouca vida, tenta defender mais
+            let action = 'atk';
+            const rollDecision = Math.random();
+
+            if (state.bot.shield === 0) {
+                // Sem escudo, chance de defender é 50%
+                if (rollDecision > 0.5) action = 'def';
+            } else {
+                // Com escudo, tende a atacar (80%), a menos que o escudo seja muito ruim (1 ou 2)
+                if (state.bot.shield < 3 && rollDecision > 0.7) action = 'def';
+            }
+
+            act('bot', action);
+
+            if (state.active) {
+                // Intervalo aleatório entre 1.2s e 2.8s
+                setTimeout(botLoop, Math.random() * 1600 + 1200);
+            }
+        }
+
+        // Iniciar app
+        initSelection();
+
+    </script>
+</body>
+</html>
