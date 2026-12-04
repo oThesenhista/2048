@@ -110,8 +110,6 @@ input:checked + .slider:before { transform: translateX(22px); }
   cursor: pointer;
 }
 #enemy-container {
-  width: min(92vw, 460px);
-  max-width: none;
   margin: 16px auto 14px;
   padding: 15px 16px;
   border: 1px solid var(--mb-line);
@@ -127,8 +125,6 @@ input:checked + .slider:before { transform: translateX(22px); }
   letter-spacing: .01em;
 }
 #enemy-hp-bar-outer {
-  width: calc(100% + 32px);
-  margin-left: -16px;
   height: 17px;
   overflow: hidden;
   border: 1px solid rgba(255,255,255,.10);
@@ -221,9 +217,7 @@ button { font-family: inherit; touch-action: manipulation; }
 }
 @media (max-width: 360px) {
   .title-container, .header-container, #game-area-wrapper { width: 94vw; }
-  #enemy-container { width: 94vw; }
   #enemy-container { padding: 12px; }
-  #enemy-hp-bar-outer { width: calc(100% + 24px); margin-left: -12px; }
   .tile { font-size: clamp(1.35rem, 8vw, 2rem); }
 }
 @media (prefers-reduced-motion: reduce) {
