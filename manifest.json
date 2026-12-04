@@ -3,8 +3,8 @@
   "short_name": "2048 Battle",
   "start_url": ".",
   "display": "standalone",
-  "background_color": "#faf8ef",
-  "theme_color": "#bbada0",
+  "background_color": "#10111a",
+  "theme_color": "#10111a",
   "description": "Um jogo 2048 com elementos de RPG e combate contra inimigos.",
   "icons": [
     {
