@@ -87,7 +87,7 @@ let noMergeStreak = 0;
 // --- Funções de Tema ---
 function loadTheme() {
     const savedTheme = localStorage.getItem(THEME_KEY);
-    applyTheme(savedTheme || 'light');
+    applyTheme(savedTheme || 'dark');
 }
 function applyTheme(theme) {
     if (theme === 'dark') {
